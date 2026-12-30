@@ -1,0 +1,22 @@
+PITCH METHOD COMPARISON
+
+24 recordings, 3836 voiced frames with exactly known pitch.
+Numbers: % of frames whose pitch is more than 10% wrong (lower is better).
+
+Noise            AMDF  CAMDF    ACF    APS Fusion   pYIN Hybrid
+none              1.9    2.6    3.6    9.0    7.6    3.2    1.7
+white 10 dB       5.3    4.1    4.5    9.5    8.5    9.2    2.8
+white 5 dB       11.3    7.4    7.2   11.2   10.1   24.8    3.1
+white 0 dB       18.2   11.4   10.4   13.9   13.2   70.4    5.8
+pink 10 dB       13.2    8.3    7.7   11.3   10.2    8.8    2.6
+pink 5 dB        23.5   14.0   11.8   14.2   13.4   13.5    7.1
+pink 0 dB        36.0   25.1   19.4   19.1   18.6   55.1   12.2
+babble 10 dB     20.6   14.8   11.3   12.9   12.0    8.5    7.0
+babble 5 dB      29.3   23.2   18.3   19.0   18.3   20.9   13.9
+babble 0 dB      44.6   39.0   33.2   32.3   32.0   57.9   28.0
+AVERAGE          20.4   15.0   12.7   15.2   14.4   27.2    8.4
+
+10 dB = light noise, 5 dB = medium, 0 dB = noise as loud as the voice.
+Fusion = our APS + CAMDF fusion without the final peak selection.
+Hybrid = the complete proposed method.
+The sound is re-synthesised speech, so real speech may differ a little.

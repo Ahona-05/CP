@@ -1,0 +1,12 @@
+customtkinter>=5.2
+huggingface_hub
+matplotlib>=3.8
+numpy
+pillow
+pytest
+scipy
+sounddevice
+soundfile>=0.13
+speechbrain>=1.0
+torch
+torchaudio

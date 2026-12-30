@@ -1,0 +1,110 @@
+"""The whole pipeline for one piece of sound: who, pitch, gender, timing."""
+import time
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from . import audio as au
+from . import encoder, pitch
+from .config import HOP, MIN_SPEECH_SECONDS, SAMPLE_RATE
+from .preprocess import detect_speech, energy_and_zcr, estimate_snr, keep_speech, wiener
+from .speakers import decide
+
+GENDER_BOUNDARY = 165.0   # Hz, between typical male and female median pitch
+WIENER_BELOW_SNR = 15.0   # denoise before pitch only when the room is really noisy
+
+
+@dataclass
+class Result:
+    speaker: str = "No speech"
+    status: str = "silent"            # known | unsure | unknown | silent
+    score: float = 0.0
+    scores: dict = field(default_factory=dict)
+    gender: str = "-"
+    median_f0: float | None = None
+    speech_seconds: float = 0.0
+    snr: float = 0.0
+    seconds_taken: float = 0.0
+    audio: np.ndarray = None
+    mask: np.ndarray = None
+    f0: np.ndarray = None
+
+
+def pitch_line(audio):
+    """(F0 per 10 ms with NaN where there is no pitch, speech mask, SNR in dB)."""
+    mask = detect_speech(audio)
+    snr = estimate_snr(audio, mask)
+    source = wiener(audio, mask) if snr < WIENER_BELOW_SNR else audio
+    return pitch.track(source, mask)[0], mask, snr
+
+
+def gender_from_pitch(median_f0):
+    if median_f0 is None:
+        return "-"
+    name = "Male" if median_f0 < GENDER_BOUNDARY else "Female"
+    return f"{name} (borderline)" if abs(median_f0 - GENDER_BOUNDARY) < 10 else name
+
+
+def analyze(audio, identifier):
+    start = time.perf_counter()
+    audio = au.normalize(audio)
+    f0, mask, snr = pitch_line(audio)
+    result = Result(audio=audio, mask=mask, f0=f0, snr=snr, speech_seconds=mask.sum() / 100)
+    pitched = f0[np.isfinite(f0)]
+    # A voice has pitch; a fan, a door or typing does not.
+    if result.speech_seconds >= MIN_SPEECH_SECONDS and len(pitched) >= 40:
+        result.median_f0 = float(np.median(pitched))
+        result.gender = gender_from_pitch(result.median_f0)
+        if identifier.profiles:
+            vector = encoder.embed(keep_speech(audio, mask))
+            result.speaker, result.status, result.scores = decide(
+                vector, identifier.profiles, identifier.threshold)
+            result.score = max(result.scores.values())
+        else:
+            result.speaker, result.status = "Nobody registered yet", "unknown"
+    result.seconds_taken = time.perf_counter() - start
+    return result
+
+
+class LiveListener:
+    """Follows a running microphone and splits it into sentences.
+
+    step() is called a few times per second. It returns (result, finished) when
+    there is something new to show, otherwise None.
+    """
+    PAUSE = 1.0        # this much silence ends a sentence
+    UPDATE = 1.0       # refresh the answer after this much new sound
+    LONGEST = 8.0      # only the most recent seconds are analysed
+
+    def __init__(self, identifier):
+        self.identifier = identifier
+        self.waiting = np.zeros(0, dtype=np.float32)
+        self.since_answer = 0.0
+
+    def step(self, new_audio):
+        self.since_answer += len(new_audio) / SAMPLE_RATE
+        self.waiting = np.concatenate([self.waiting, new_audio])[-int(self.LONGEST * SAMPLE_RATE):]
+        if len(self.waiting) < SAMPLE_RATE:
+            return None
+        clean = au.to_standard(self.waiting, SAMPLE_RATE)
+        mask = detect_speech(clean)
+        speech = mask.sum() / 100
+        if not mask.any():
+            self._restart(keep=1.0)
+            return None
+        silence = (len(mask) - 1 - np.flatnonzero(mask)[-1]) * HOP / SAMPLE_RATE
+        if silence >= self.PAUSE:
+            enough = speech >= MIN_SPEECH_SECONDS
+            self._restart(keep=0.3)
+            return self._answer(clean, True) if enough else None
+        if speech >= MIN_SPEECH_SECONDS and self.since_answer >= self.UPDATE:
+            self.since_answer = 0.0
+            return self._answer(clean, False)
+        return None
+
+    def _answer(self, audio, finished):
+        result = analyze(audio, self.identifier)
+        return None if result.status == "silent" else (result, finished)
+
+    def _restart(self, keep):
+        self.waiting = self.waiting[-int(keep * SAMPLE_RATE):]
