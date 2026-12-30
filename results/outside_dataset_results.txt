@@ -1,0 +1,9 @@
+OUTSIDE DATASET TEST
+
+Dataset: AudioMNIST     People: 60     Threshold: 0.59
+Each round: about 30 registered people and 30 strangers.
+
+Closest voice is the right person:   180 of 180 (100.0%)
+Right name given:                    180 of 180 (100.0%)
+Wrong name given:                    0 of 180 (0.0%)
+Strangers given somebody's name:     1 of 360 (0.3%)
