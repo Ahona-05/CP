@@ -1,0 +1,23 @@
+EMOTION RESULTS (Angry, Happy, Neutral, Sad; guessing = 25%)
+
+9183 recordings of 567 people. Every test person is new.
+
+Dataset           People  New people  New dataset
+subesco               20         86%          80%
+emozionalmente       412         81%          69%
+cremad                91         82%          66%
+ravdess               24         82%          75%
+emodb                 10         92%          88%
+albemo                10         83%          74%
+AVERAGE                          84%          75%
+
+Bangla, new people AND new sentences:  80%
+
+New dataset = other language, room and microphone.
+This is the closest to real use of the app.
+
+The app says 'Not clear' when it is less than 55% sure.
+New dataset, only clear answers: 80% right (79% of recordings)
+
+All emotions here are acted. Real feelings are
+weaker and harder to hear.

@@ -1,11 +1,11 @@
-"""The whole pipeline for one piece of sound: who, pitch, gender, timing."""
+"""The whole pipeline for one piece of sound: who, pitch, gender, emotion, timing."""
 import time
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from . import audio as au
-from . import encoder, pitch
+from . import emotion, encoder, pitch
 from .config import HOP, MIN_SPEECH_SECONDS, SAMPLE_RATE
 from .preprocess import detect_speech, energy_and_zcr, estimate_snr, keep_speech, wiener
 from .speakers import decide
@@ -21,6 +21,8 @@ class Result:
     score: float = 0.0
     scores: dict = field(default_factory=dict)
     gender: str = "-"
+    emotion: str = "-"
+    emotion_scores: dict = field(default_factory=dict)
     median_f0: float | None = None
     speech_seconds: float = 0.0
     snr: float = 0.0
@@ -55,13 +57,17 @@ def analyze(audio, identifier):
     if result.speech_seconds >= MIN_SPEECH_SECONDS and len(pitched) >= 40:
         result.median_f0 = float(np.median(pitched))
         result.gender = gender_from_pitch(result.median_f0)
+        speech = keep_speech(audio, mask)
         if identifier.profiles:
-            vector = encoder.embed(keep_speech(audio, mask))
+            vector = encoder.embed(speech)
             result.speaker, result.status, result.scores = decide(
                 vector, identifier.profiles, identifier.threshold)
             result.score = max(result.scores.values())
         else:
-            result.speaker, result.status = "Nobody registered yet", "unknown"
+            result.speaker, result.status = "Unknown", "unknown"
+        if identifier.calm is not None:       # emotion needs normal speech to compare with
+            result.emotion, result.emotion_scores = emotion.classify(
+                emotion.describe(speech), identifier.calm)
     result.seconds_taken = time.perf_counter() - start
     return result
 
@@ -74,14 +80,27 @@ class LiveListener:
     """
     PAUSE = 1.0        # this much silence ends a sentence
     UPDATE = 1.0       # refresh the answer after this much new sound
+    PIECE = 3200       # 0.2 s
     LONGEST = 8.0      # only the most recent seconds are analysed
 
     def __init__(self, identifier):
         self.identifier = identifier
+        self.arrived = np.zeros(0, dtype=np.float32)   # not looked at yet
         self.waiting = np.zeros(0, dtype=np.float32)
         self.since_answer = 0.0
 
     def step(self, new_audio):
+        """Look at the sound in short pieces, so that no pause between two people
+        is missed when the computer was busy with the previous answer."""
+        self.arrived = np.concatenate([self.arrived, new_audio])
+        while len(self.arrived):
+            piece, self.arrived = np.split(self.arrived, [min(self.PIECE, len(self.arrived))])
+            news = self._step(piece, up_to_date=not len(self.arrived))
+            if news:
+                return news
+        return None
+
+    def _step(self, new_audio, up_to_date):
         self.since_answer += len(new_audio) / SAMPLE_RATE
         self.waiting = np.concatenate([self.waiting, new_audio])[-int(self.LONGEST * SAMPLE_RATE):]
         if len(self.waiting) < SAMPLE_RATE:
@@ -97,7 +116,7 @@ class LiveListener:
             enough = speech >= MIN_SPEECH_SECONDS
             self._restart(keep=0.3)
             return self._answer(clean, True) if enough else None
-        if speech >= MIN_SPEECH_SECONDS and self.since_answer >= self.UPDATE:
+        if up_to_date and speech >= MIN_SPEECH_SECONDS and self.since_answer >= self.UPDATE:
             self.since_answer = 0.0
             return self._answer(clean, False)
         return None

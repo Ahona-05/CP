@@ -99,7 +99,7 @@ def _report(known, removed, outside, names, threshold, weak):
         lines.append(f"Strangers given a registered name:     "
                      f"{round(wrong * len(outside))} of {len(outside)} ({wrong:.0%})")
     else:
-        lines += ["", "No recordings of strangers yet: put some in data/unknown_speakers."]
+        lines += ["", "No recordings of strangers yet: add some in Register > Stranger."]
     lines += ["", "Per person (name     correct     average score):"]
     for name in names:
         mine = [t for t in known if t.truth == name]

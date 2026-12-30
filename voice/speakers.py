@@ -7,14 +7,15 @@ from uuid import uuid4
 import numpy as np
 
 from . import audio as au
-from . import encoder
-from .config import DATA_DIR, INDEX_FILE, MIN_SPEECH_SECONDS, SPEAKERS_DIR
+from . import emotion, encoder
+from .config import DATA_DIR, INDEX_FILE, MIN_SPEECH_SECONDS, SPEAKERS_DIR, UNKNOWN_DIR
 from .preprocess import detect_speech, keep_speech
 
 DEFAULT_THRESHOLD = 0.55   # similarity needed before we say a name
 UNSURE_MARGIN = 0.07       # just below the threshold: "not sure", ask to speak again
 SETTINGS_FILE = DATA_DIR / "settings.json"
 CACHE_FILE = DATA_DIR / "voiceprints.npz"
+CALM_FILE = DATA_DIR / "calm_speech.npz"
 
 
 # --- people and recordings -------------------------------------------------
@@ -65,6 +66,26 @@ def add_recording(name, audio):
     return path
 
 
+def add_stranger(name, audio):
+    """Save a recording that is only used to test the answer "Unknown"."""
+    problem = check_quality(audio)
+    if problem:
+        raise ValueError(problem)
+    folder = re.sub(r"[^a-zA-Z0-9_-]+", "_", name).strip("_") or "stranger"
+    path = UNKNOWN_DIR / folder / f"sample_{datetime.now():%Y%m%d_%H%M%S_%f}.wav"
+    au.save(path, audio)
+    return path
+
+
+def list_strangers():
+    """[(name, [recordings])]; files lying directly in the folder are one group."""
+    if not UNKNOWN_DIR.exists():
+        return []
+    groups = [(p.name, recordings(p)) for p in sorted(UNKNOWN_DIR.iterdir()) if p.is_dir()]
+    groups.append(("Other files", recordings(UNKNOWN_DIR)))
+    return [g for g in groups if g[1]]
+
+
 def set_aside(path):
     """Take a poor recording out of use without destroying it."""
     folder = DATA_DIR / "removed_recordings" / path.parent.name
@@ -95,27 +116,36 @@ def voiceprint(audio):
     return encoder.embed(keep_speech(audio, mask))
 
 
-def _read_cache():
-    if not CACHE_FILE.exists():
+def calm_description(audio):
+    """How the speech in a signal sounds to the emotion model (or None)."""
+    audio = au.normalize(audio)
+    mask = detect_speech(audio)
+    if mask.sum() / 100 < MIN_SPEECH_SECONDS:
+        return None
+    return emotion.describe(keep_speech(audio, mask))
+
+
+def _read_cache(file):
+    if not file.exists():
         return {}
     try:
-        with np.load(CACHE_FILE) as saved:
+        with np.load(file) as saved:
             return dict(saved)
     except Exception:            # half-written file: simply compute again
         return {}
 
 
-def voiceprints_of(paths, progress=None):
-    """Voiceprints of files; unchanged files come from the cache."""
-    cache, result, changed = _read_cache(), {}, False
+def _from_files(paths, compute, file, progress, message):
+    """compute(sound) for every recording; unchanged recordings come from the cache."""
+    cache, result, changed = _read_cache(file), {}, False
     for i, path in enumerate(paths):
         stat = path.stat()
         key = f"{path.parent.name}/{path.name}|{stat.st_size}|{stat.st_mtime_ns}"
         if key not in cache:
             if progress:
-                progress(f"Learning voices... {i + 1} of {len(paths)}")
+                progress(f"{message} {i + 1} of {len(paths)}")
             try:
-                vector = voiceprint(au.load(path))
+                vector = compute(au.load(path))
             except ValueError:
                 vector = None
             cache[key] = np.zeros(0, np.float32) if vector is None else vector
@@ -124,8 +154,16 @@ def voiceprints_of(paths, progress=None):
             result[path] = cache[key]
     if changed:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
-        np.savez(CACHE_FILE, **cache)
+        np.savez(file, **cache)
     return result
+
+
+def voiceprints_of(paths, progress=None):
+    return _from_files(paths, voiceprint, CACHE_FILE, progress, "Learning voices...")
+
+
+def calm_descriptions_of(paths, progress=None):
+    return _from_files(paths, calm_description, CALM_FILE, progress, "Learning normal speech...")
 
 
 def centre(vectors):
@@ -164,15 +202,22 @@ class Identifier:
     def __init__(self):
         self.profiles = {}
         self.threshold = DEFAULT_THRESHOLD
+        self.calm = None           # how normal speech sounds on this microphone
 
     def refresh(self, progress=None):
-        profiles = {}
+        profiles, calm = {}, []
         people = list_people()
-        known = voiceprints_of([p for _, _, paths in people for p in paths], progress)
+        files = [p for _, _, paths in people for p in paths]
+        known = voiceprints_of(files, progress)
+        spoken = calm_descriptions_of(files, progress) if emotion.ready() else {}
         for _, name, paths in people:
             vectors = [known[p] for p in paths if p in known]
             if vectors:
                 profiles[display_name(name)] = centre(vectors)
+            sounds = [spoken[p] for p in paths if p in spoken]
+            if sounds:
+                calm.append(np.mean(sounds, axis=0))
         self.profiles = profiles
+        self.calm = np.mean(calm, axis=0) if calm else None
         self.threshold = read_threshold()
         return len(profiles)

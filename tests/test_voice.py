@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from voice import analysis, audio, evaluate, history, pitch, preprocess, speakers
+from voice import analysis, audio, emotion, evaluate, history, pitch, preprocess, speakers
 
 SR = 16000
 RNG = np.random.default_rng(0)
@@ -28,6 +28,8 @@ def folders(tmp_path, monkeypatch):
     monkeypatch.setattr(speakers, "INDEX_FILE", tmp_path / "people" / "speakers.json")
     monkeypatch.setattr(speakers, "DATA_DIR", tmp_path)
     monkeypatch.setattr(speakers, "CACHE_FILE", tmp_path / "cache.npz")
+    monkeypatch.setattr(speakers, "CALM_FILE", tmp_path / "calm.npz")
+    monkeypatch.setattr(speakers, "UNKNOWN_DIR", tmp_path / "strangers")
     monkeypatch.setattr(speakers, "SETTINGS_FILE", tmp_path / "settings.json")
     monkeypatch.setattr(history, "DATA_DIR", tmp_path)
     monkeypatch.setattr(history, "HISTORY_DB", tmp_path / "history.db")
@@ -139,10 +141,21 @@ def test_live_listening_separates_two_sentences(identifier):
     assert sum(not finished for _, finished in answers) >= 6      # updates while talking
 
 
+def test_slow_computer_does_not_mix_two_people(identifier):
+    stream = np.concatenate([sentence(220, 3), sentence(110, 3), sentence(220, 0.5)])
+    listener, answers = analysis.LiveListener(identifier), []
+    for i in range(0, len(stream), 6 * SR):             # sound arrives in 6-second lumps
+        answers.append(listener.step(stream[i:i + 6 * SR]))
+    answers += [listener.step(np.zeros(0, np.float32)) for _ in range(3)]
+    assert [a[0].speaker for a in answers if a and a[1]] == ["High", "Low"]
+
+
 def test_history(folders, identifier):
     history.add(analysis.analyze(sentence(110), identifier), "test")
     row = history.latest()[0]
-    assert row[1] == "Low" and row[3] == "Male" and row[6] == "test"
+    assert row[1] == "Low" and row[4] == "Male" and row[7] == "test"
+    history.clear()
+    assert history.latest() == []
 
 
 def test_weak_recording_is_moved_not_destroyed(folders):
@@ -150,3 +163,38 @@ def test_weak_recording_is_moved_not_destroyed(folders):
     speakers.set_aside(path)
     assert not path.exists() and speakers.list_people() == []
     assert len(list((folders / "removed_recordings").rglob("*.wav"))) == 1
+
+
+def test_history_from_the_older_version_still_opens(folders, identifier):
+    import sqlite3
+    with sqlite3.connect(folders / "history.db") as old:
+        old.execute("CREATE TABLE history (id INTEGER PRIMARY KEY, time TEXT, speaker TEXT, score REAL,"
+                    " gender TEXT, median_f0 REAL, seconds REAL, source TEXT)")
+        old.execute("INSERT INTO history (time, speaker, score) VALUES ('2026-01-01', 'Old', 0.7)")
+    old.close()
+    history.add(analysis.analyze(sentence(110), identifier), "new")
+    assert [row[1] for row in history.latest()] == ["Low", "Old"]
+
+
+def test_strangers_are_kept_apart_from_registered_people(folders):
+    speakers.add_stranger("Guest 1", sentence())
+    speakers.add_stranger("Guest 1", sentence())
+    assert [(name, len(paths)) for name, paths in speakers.list_strangers()] == [("Guest_1", 2)]
+    assert speakers.list_people() == []
+
+
+def test_emotion_model_gives_four_chances_that_add_up(monkeypatch):
+    with np.load(emotion.EMOTION_MODEL) as saved:
+        monkeypatch.setattr(emotion, "_head", dict(saved))
+    answer, scores = emotion.classify(np.zeros(1536), np.zeros(1536))
+    assert sorted(scores) == ["Angry", "Happy", "Neutral", "Sad"]
+    assert sum(scores.values()) == pytest.approx(1)
+    assert answer == "Neutral"          # exactly like normal speech
+
+
+def test_emotion_is_part_of_the_analysis(identifier, monkeypatch):
+    monkeypatch.setattr(analysis.emotion, "describe", lambda sound: np.zeros(1))
+    monkeypatch.setattr(analysis.emotion, "classify", lambda sound, calm: ("Happy", {"Happy": 0.9}))
+    assert analysis.analyze(sentence(), identifier).emotion == "-"     # nothing to compare with yet
+    identifier.calm = np.zeros(1)
+    assert analysis.analyze(sentence(), identifier).emotion == "Happy"

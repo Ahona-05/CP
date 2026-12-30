@@ -8,6 +8,8 @@ UNKNOWN_DIR = DATA_DIR / "unknown_speakers"       # people who must be answered 
 INDEX_FILE = SPEAKERS_DIR / "speakers.json"
 HISTORY_DB = DATA_DIR / "history.db"
 MODEL_FILE = ROOT / "pretrained_models" / "ecapa" / "embedding_model.ckpt"
+EMOTION_WEIGHTS = ROOT / "pretrained_models" / "wavlm" / "wavlm_base_plus.pth"
+EMOTION_MODEL = ROOT / "voice" / "emotion_model.npz"
 RESULTS_DIR = ROOT / "results"
 
 SAMPLE_RATE = 16000
