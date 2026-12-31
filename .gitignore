@@ -1,6 +1,6 @@
 # Never upload voices or anything made from them: this repository is public.
 data/
-results/speaker_results.txt
+results/speaker_results.*
 results/confusion_matrix.png
 pretrained_models/
 .venv/
