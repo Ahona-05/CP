@@ -235,7 +235,7 @@ def test_pulled_cable_is_reported():
         def read(self, _):
             raise OSError("gone")
     microphone = esp32.Esp32Microphone()
-    microphone.link, microphone.reader, microphone.running = Cable(), esp32.PacketReader(), True
+    microphone.link, microphone.readers, microphone.running = Cable(), [esp32.PacketReader()], True
     microphone.last_sound = float("inf")
     microphone._read()
     with pytest.raises(RuntimeError, match="USB cable"):
@@ -260,3 +260,15 @@ def test_picture_shows_the_right_frequency():
     assert spectrum._CENTRES[row] == pytest.approx(1000, rel=0.05)
     live = spectrum.LivePicture()
     assert sum(len(live.add(tone[i:i + 1000])) for i in range(0, len(tone), 1000)) >= 95
+
+
+def test_simple_esp32_program_is_understood():
+    sound = voice(200, 1.6)[:100 * 256]
+    data = (sound * 32767).astype("<i2")
+    data[1000] = np.frombuffer(b"\xa5\x5a", "<i2")[0]                 # looks like a start, is sound
+    stream = b"\x5a boot \xa5\x5a" + b"".join(b"\xa5\x5a" + data[i:i + 256].tobytes()
+                                             for i in range(0, len(data), 256)) + b"\xa5\x5a"
+    reader = esp32.SimpleReader()
+    heard = np.concatenate([reader.feed(stream[i:i + 97]) for i in range(0, len(stream), 97)])
+    assert np.allclose(heard, data / 32768, atol=1e-6)
+    assert esp32.PacketReader().feed(stream).size == 0

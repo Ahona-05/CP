@@ -324,25 +324,25 @@ async function showHistory() {
 $("clear-history").onclick = async () => { if (await ask("Clear history?", "All saved answers are deleted. This cannot be undone.\nYour voice recordings are not affected.", "Delete all", "Keep them")) send("clear-history"); };
 
 /* ---- ESP32 page ---- */
-const WIRES = [["VDD", "3V3", "#C8372D"], ["GND", "GND", "#26323A"], ["L/R", "GND", "#7A8B8D"], ["SD", "D33", "#1C7A48"], ["WS", "D25", "#D98A12"], ["SCK", "D26", "#2B6CC4"]];
+const WIRES = [["VDD", "3V3", "#C8372D", "red"], ["SCK", "4", "#2B6CC4", "blue"], ["WS", "5", "#D98A12", "orange"], ["SD", "6", "#1C7A48", "green"], ["L/R", "GND", "#7A8B8D", "grey"], ["GND", "GND", "#26323A", "black"]];
 function drawWiring() {
-  const board = 404, mic = 110, pins = ["EN", "VP", "VN", "D34", "D35", "D32", "D33", "D25", "D26", "D27", "D14", "D12", "D13", "GND", "VIN"];
-  const y = i => 62 + i * 25, target = { "3V3": 14, GND: 13, D33: 6, D25: 7, D26: 8 };
-  const right = ["D23", "D22", "TX0", "RX0", "D21", "D19", "D18", "D5", "TX2", "RX2", "D4", "D2", "D15", "GND", "3V3"];
-  const micPins = { SCK: 150, WS: 175, SD: 200, "L/R": 295, GND: 320, VDD: 345 };
-  const used = { D33: 1, D25: 1, D26: 1, GND: 1 };
-  let s = `<rect x="${board}" y="26" width="168" height="430" rx="10" fill="#12393E"/><rect x="${board + 53}" y="36" width="62" height="92" rx="4" fill="#C9D2D3"/><text x="${board + 84}" y="86" text-anchor="middle" fill="#0E2427" font-size="13" font-weight="600">ESP32</text><rect x="${board + 62}" y="436" width="44" height="28" rx="4" fill="#AEBBBC"/><text x="${board + 84}" y="484" text-anchor="middle" fill="#55696C">USB cable to the laptop</text>`;
-  pins.forEach((p, i) => s += `<circle cx="${board + 9}" cy="${y(i)}" r="5" fill="${used[p] ? "#F2B04A" : "#7F9395"}"/><text x="${board + 20}" y="${y(i) + 4}" fill="${used[p] ? "#fff" : "#8FA9AA"}" font-size="12" font-weight="${used[p] ? 700 : 400}">${p}</text>`);
-  right.forEach((p, i) => s += `<circle cx="${board + 159}" cy="${y(i)}" r="5" fill="${p === "3V3" ? "#F2B04A" : "#7F9395"}"/><text x="${board + 148}" y="${y(i) + 4}" text-anchor="end" fill="${p === "3V3" ? "#fff" : "#8FA9AA"}" font-size="12" font-weight="${p === "3V3" ? 700 : 400}">${p}</text>`);
-  s += `<rect x="20" y="118" width="${mic + 34}" height="260" rx="18" fill="#2A5FA8"/><circle cx="66" cy="248" r="20" fill="#D9C06A"/><circle cx="66" cy="248" r="5" fill="#0E2427"/><text x="66" y="292" text-anchor="middle" fill="#fff" font-weight="600">INMP441</text><text x="66" y="309" text-anchor="middle" fill="#D5E3F5" font-size="12">microphone</text>`;
-  const path = (a, b, lane, color) => `<path d="M154 ${a} H${lane} V${b} H${board + 4}" fill="none" stroke="#FCFDFC" stroke-width="9"/><path d="M154 ${a} H${lane} V${b} H${board + 4}" fill="none" stroke="${color}" stroke-width="4.500" stroke-linejoin="round"/>`;
-  s += path(micPins.SCK, y(8), 330, WIRES[5][2]) + path(micPins.WS, y(7), 290, WIRES[4][2]) + path(micPins.SD, y(6), 250, WIRES[3][2]);
-  s += path(micPins.GND, y(13), 250, WIRES[1][2]) + `<path d="M154 ${micPins["L/R"]} H206 V${micPins.GND}" fill="none" stroke="${WIRES[2][2]}" stroke-width="4.500" stroke-linejoin="round"/><circle cx="206" cy="${micPins.GND}" r="6" fill="${WIRES[1][2]}"/>`;
-  s += `<path d="M154 ${micPins.VDD} H190 V506 H598 V${y(14)} H${board + 163}" fill="none" stroke="${WIRES[0][2]}" stroke-width="4.500" stroke-linejoin="round"/>`;
-  for (const [name, at] of Object.entries(micPins)) s += `<circle cx="146" cy="${at}" r="6" fill="#F2B04A"/><text x="134" y="${at + 4}" text-anchor="end" fill="#fff" font-size="13" font-weight="700">${name}</text>`;
-  $("wiring").innerHTML = `<svg viewBox="10 18 600 496" font-size="14" role="img" aria-label="Wiring of the INMP441 microphone to the ESP32">${s}</svg>`;
-  $("wires").replaceChildren(plain(["Microphone pin", "ESP32 pin", "Wire in the picture"], WIRES.map(([a, b], i) => [a, b, ["red", "black", "grey", "green", "orange", "blue"][i]])),
-    make("p", { className: "fact-line", textContent: "Unplug the USB cable before you change wires. VDD goes to 3V3 only, never to VIN or 5V. Pins can sit in another order on your parts: always follow the printed names." }));
+  const left = ["3V3", "3V3", "RST", "4", "5", "6", "7", "15", "16", "17", "18", "8", "3", "46", "9", "10", "11", "12", "13", "14", "5V", "GND"];
+  const right = ["GND", "TX", "RX", "1", "2", "42", "41", "40", "39", "38", "37", "36", "35", "0", "45", "48", "47", "21", "20", "19", "GND", "GND"];
+  const x = 380, y = i => 40 + i * 20, used = [0, 3, 4, 5, 21];
+  const mic = { VDD: 130, SCK: 160, WS: 190, SD: 220, "L/R": 300, GND: 330 }, end = { VDD: 0, SCK: 3, WS: 4, SD: 5, GND: 21 }, lane = { VDD: 220, SCK: 250, WS: 280, SD: 310, GND: 250 };
+  let s = `<rect x="${x}" y="20" width="170" height="462" rx="10" fill="#12393E"/><rect x="${x + 50}" y="30" width="70" height="104" rx="4" fill="#C9D2D3"/><text x="${x + 85}" y="86" text-anchor="middle" fill="#0E2427" font-size="13" font-weight="600">ESP32-S3</text>`;
+  for (const [at, name] of [[x + 40, "COM"], [x + 92, "USB"]]) s += `<rect x="${at}" y="466" width="38" height="24" rx="4" fill="#AEBBBC"/><text x="${at + 19}" y="506" text-anchor="middle" fill="#55696C" font-size="13">${name}</text>`;
+  left.forEach((p, i) => { const on = used.includes(i); s += `<circle cx="${x + 9}" cy="${y(i)}" r="5" fill="${on ? "#F2B04A" : "#7F9395"}"/><text x="${x + 20}" y="${y(i) + 4}" fill="${on ? "#fff" : "#8FA9AA"}" font-size="12" font-weight="${on ? 700 : 400}">${p}</text>`; });
+  right.forEach((p, i) => s += `<circle cx="${x + 161}" cy="${y(i)}" r="5" fill="#7F9395"/><text x="${x + 150}" y="${y(i) + 4}" text-anchor="end" fill="#8FA9AA" font-size="12">${p}</text>`);
+  s += `<rect x="20" y="100" width="144" height="262" rx="18" fill="#2A5FA8"/><circle cx="62" cy="214" r="20" fill="#D9C06A"/><circle cx="62" cy="214" r="5" fill="#0E2427"/><text x="66" y="258" text-anchor="middle" fill="#fff" font-weight="600">INMP441</text><text x="66" y="275" text-anchor="middle" fill="#D5E3F5" font-size="12">microphone</text>`;
+  for (const [name, , color] of WIRES) {
+    const way = name === "L/R" ? `M154 ${mic[name]} H206 V${mic.GND}` : `M154 ${mic[name]} H${lane[name]} V${y(end[name])} H${x + 4}`;
+    s += `<path d="${way}" fill="none" stroke="${color}" stroke-width="4.500" stroke-linejoin="round"/><circle cx="146" cy="${mic[name]}" r="6" fill="#F2B04A"/><text x="134" y="${mic[name] + 4}" text-anchor="end" fill="#fff" font-size="13" font-weight="700">${name}</text>`;
+  }
+  s += `<circle cx="206" cy="${mic.GND}" r="6" fill="#26323A"/>`;
+  $("wiring").innerHTML = `<svg viewBox="10 12 550 500" font-size="14" role="img" aria-label="Wiring of the INMP441 microphone to the ESP32-S3">${s}</svg>`;
+  $("wires").replaceChildren(plain(["Microphone pin", "ESP32 pin", "Wire in the picture"], WIRES.map(([from, to, , color]) => [from, to, color])),
+    make("p", { className: "fact-line", textContent: "Unplug the USB cable before you change wires. VDD goes to 3V3 only, never to 5V. Pins can sit in another order on your parts: always follow the printed names." }));
 }
 const STEPS = ["USB cable", "Program on the ESP32", "Microphone"];
 function showChecks(steps) {

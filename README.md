@@ -37,12 +37,14 @@ laptop does the recognition. The light on the board turns on for a registered pe
 
 | INMP441 | VDD | GND | L/R | SD | WS | SCK |
 |---|---|---|---|---|---|---|
-| ESP32 | 3V3 | GND | GND | GPIO 33 | GPIO 25 | GPIO 26 |
+| ESP32-S3 | 3V3 | GND | GND | GPIO 6 | GPIO 5 | GPIO 4 |
+| older ESP32 | 3V3 | GND | GND | GPIO 33 | GPIO 25 | GPIO 26 |
 
 1. Arduino IDE > File > Preferences > Additional boards manager URLs:
    `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
 2. Boards Manager: install **esp32** by Espressif Systems (tested: compiles with 3.3.13 and 4.0.0).
-3. Open `esp32_microphone/esp32_microphone.ino`, choose the board **ESP32 Dev Module** and the port, press Upload.
+3. Open `esp32_microphone/esp32_microphone.ino`, choose the board **ESP32S3 Dev Module** (older ESP32: **ESP32 Dev Module**) and the port.
+   *USB CDC On Boot* is Enabled for the socket "USB" and Disabled for "COM"/"UART". Press Upload.
 4. In the app open the ESP32 page and press **Check the ESP32**.
 
 ## How it works
