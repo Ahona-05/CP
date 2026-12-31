@@ -27,6 +27,9 @@ The app opens in its own Edge or Chrome window. It runs only on this computer.
 | History | Every answer, stored in SQLite; can be saved for Excel |
 | ESP32 | Wiring picture and connection check |
 
+**Refresh** (top right) empties the screen for the next person. Recordings, results
+and history stay saved.
+
 Voices saved as "Stranger" go to `data/unknown_speakers/`. The app never learns
 them; the Results page uses them to test "Unknown".
 

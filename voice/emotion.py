@@ -1,8 +1,9 @@
 """Emotion from the voice: Angry, Happy, Neutral or Sad.
 
 WavLM (a speech model trained by Microsoft on 94,000 hours of speech) describes
-the sound; a small classifier trained by us on acted Bangla (SUBESCO) and
-English (RAVDESS) emotions gives the answer. See tools/train_emotion.py.
+the sound; a small classifier trained by us on six sets of acted emotions
+(Bangla, English, Italian, German, Albanian) gives the answer. See
+tools/train_emotion.py.
 
 Microphones and rooms change that description more than feelings do. So the
 sound is always compared with a baseline: how normal, calm speech sounds on

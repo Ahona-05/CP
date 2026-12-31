@@ -56,9 +56,9 @@ class Scope {
     this.clear();
     new ResizeObserver(() => this.draw()).observe(canvas);
   }
-  clear() {
+  clear(now = 0) {
     this.image = make("canvas", { width: 1, height: ROWS });
-    this.columns = 0; this.lines = []; this.seconds = this.fixed; this.now = 0; this.empty = true;
+    this.columns = 0; this.lines = []; this.seconds = this.fixed; this.now = now; this.empty = true;
     this.draw();
   }
   /* columns: bytes, ROWS per moment. Keeps only what is visible when live. */
@@ -186,7 +186,7 @@ async function upload(input, params) {
   }
   return send("upload", { ...params, file: file.name }, body);
 }
-$("identify-file").onchange = async e => { scopes.live.clear(); $("live-empty").hidden = true; await upload(e.target, { for: "identify" }); };
+$("identify-file").onchange = async e => { CLEAR.live(); $("live-empty").hidden = !!await upload(e.target, { for: "identify" }); };
 $("register-file").onchange = e => upload(e.target, { for: "register", name: $("person").value, stranger: value("kind") });
 $("pitch-file").onchange = e => upload(e.target, { for: "pitch", noise: value("noise") });
 
@@ -252,7 +252,13 @@ function showPitch(d) {
 }
 
 /* ---- results ---- */
-$("test").onclick = () => send("test");
+let testing = false;
+const reportNote = text => $("report-body").replaceChildren(make("p", { className: "card empty", textContent: text }));
+$("test").onclick = async () => {
+  testing = true; report = "speaker"; choose("report", report);
+  reportNote("Testing every recording. The new result appears here.");
+  if (!await send("test")) { testing = false; showReport(); }
+};
 $("open-results").onclick = () => send("open-results");
 $("remove-weak").onclick = async () => {
   if (!reports.weak) return ask("No weak recordings", "Press 'Test the system now' first. If it finds recordings that hurt the results, you can remove them here.", "OK");
@@ -354,6 +360,23 @@ function showChecks(steps) {
 $("check").onclick = async () => { showChecks([]); if (await send("hardware")) scopes.hardware.clear(); };
 drawWiring(); showChecks([]);
 
+/* ---- refresh: an empty screen for the next person; nothing that is saved is touched ---- */
+const EMPTY_LIVE = ["who", "matches", "emotion", "emotions", "pitch-value", "gender", "timing"].map(id => [id, $(id).innerHTML]);
+const CLEAR = {
+  live(now = 0) {
+    scopes.live.clear(now);
+    $("live-empty").hidden = state.listening;
+    for (const [id, content] of EMPTY_LIVE) $(id).innerHTML = content;
+    $("who").dataset.status = "none"; $("ruler-mark").hidden = true;
+    showLevel(0);
+  },
+  people() { scopes.people.clear(); $("record-empty").hidden = false; $("person").value = ""; $("person").focus(); },
+  pitch() { scopes.pitch.clear(); $("pitch-empty").hidden = false; $("pitch-key").hidden = true; $("pitch-tiles").replaceChildren(); $("pitch-name").textContent = ""; choose("noise", "none"); },
+  results() { reportNote("The screen is clear. Press 'Test the system now' for a new result, or a name on the right to see a saved one."); },
+  hardware() { scopes.hardware.clear(); $("check-scope").nextElementSibling.hidden = false; showChecks([]); },
+};
+$("refresh").onclick = () => CLEAR[page](page === "live" && state.listening ? scopes.live.now : 0);   // the clock of the pitch line goes on
+
 /* ---- pages and news ---- */
 function openPage(name) {
   page = name;
@@ -361,6 +384,7 @@ function openPage(name) {
   document.querySelectorAll(".rail button").forEach(b => { b.classList.toggle("on", b.dataset.page === name); b.setAttribute("aria-current", b.dataset.page === name ? "page" : "false"); });
   $("title").textContent = TITLES[name];
   $("device").hidden = !["live", "people"].includes(name);
+  $("refresh").hidden = !CLEAR[name];
   if (scopes[name]) scopes[name].draw();
   ({ people: showPeople, results: loadReports, history: showHistory })[name]?.();
 }
@@ -372,7 +396,8 @@ function showState(s) {
   $("message").textContent = s.message;
   $("listen").classList.toggle("listening", s.listening);
   $("listen-text").textContent = s.listening ? "Stop" : "Start listening";
-  $("listen").disabled = s.busy && !s.listening;
+  $("listen").disabled = $("refresh").disabled = s.busy && !s.listening;
+  if (testing && !s.busy) { testing = false; loadReports(); }
   for (const id of ["record", "test", "remove-weak", "check"]) $(id).disabled = s.busy;
   document.querySelectorAll("#device button, #noise button, .person li .remove").forEach(b => b.disabled = s.busy);
   document.querySelectorAll("input[type=file]").forEach(b => b.disabled = s.busy);
@@ -382,7 +407,7 @@ function showState(s) {
 }
 const NEWS = {
   state: showState,
-  clear() { const s = scopes[page]; if (s && page !== "pitch") s.clear(); $("live-empty").hidden = page === "live" || $("live-empty").hidden; $("record-empty").hidden = page === "people" || $("record-empty").hidden; },
+  clear() { if (state.listening) CLEAR.live(); else if (page === "people") scopes.people.clear(); $("record-empty").hidden = page === "people" || $("record-empty").hidden; },
   sound(d) { showLevel(d.level); const s = scopes[page]; if (s && page !== "pitch") { if (page === "live") $("live-empty").hidden = true; if (page === "hardware") $("check-scope").nextElementSibling.hidden = true; s.add(unpack(d.columns), true); } else scopes.live.add(unpack(d.columns), true); },
   picture(d) { const s = scopes.live; s.clear(); $("live-empty").hidden = true; s.add(unpack(d.columns), false); },
   result: showResult,

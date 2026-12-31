@@ -39,6 +39,7 @@ section { height: 100%; display: flex; flex-direction: column; gap: 14px; overfl
 .button:hover { background: var(--wash); }
 .main-button, .button.main-button { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 600; }
 .main-button:hover, .button.main-button:hover { background: var(--teal-dark); }
+#refresh svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 label.button { position: relative; overflow: hidden; }
 label.button:focus-within { outline: 3px solid var(--amber); outline-offset: 2px; }
 label input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
