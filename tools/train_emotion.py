@@ -9,6 +9,7 @@ Two tests, always on people the classifier has never heard:
   new people    other people of the same datasets are in the training data
   new dataset   the whole dataset (language, microphones, people) is left out
 """
+import json
 import sys
 from multiprocessing import Pool
 from pathlib import Path
@@ -179,7 +180,14 @@ def report(names, dataset, speaker, truth, people, places, fresh, calm_down):
     print(text)
     RESULTS_DIR.mkdir(exist_ok=True)
     (RESULTS_DIR / "emotion_results.txt").write_text(text, encoding="utf-8")
-    chart(truth, answer_people)
+    share = chart(truth, answer_people)
+    rows = [[n, int(len(np.unique(speaker[dataset == n]))),
+             *(float(np.mean(a[dataset == n] == truth[dataset == n])) for a in (answer_people, answer_places))]
+            for n in names]
+    (RESULTS_DIR / "emotion_results.json").write_text(json.dumps({
+        "recordings": len(truth), "people": len(np.unique(speaker)), "new_people": average[0],
+        "new_dataset": average[1], "datasets": rows, "emotions": EMOTIONS, "table": share.tolist()}),
+        encoding="utf-8")
 
 
 def chart(truth, answer):
@@ -199,6 +207,7 @@ def chart(truth, answer):
     axes.set_ylabel("Real emotion")
     axes.set_title("Emotion of people the system has never heard")
     figure.savefig(RESULTS_DIR / "emotion_confusion.png")
+    return share
 
 
 if __name__ == "__main__":

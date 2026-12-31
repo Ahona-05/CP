@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from voice import analysis, audio, emotion, evaluate, history, pitch, preprocess, speakers
+from voice import analysis, audio, emotion, esp32, evaluate, history, pitch, preprocess, speakers, spectrum
 
 SR = 16000
 RNG = np.random.default_rng(0)
@@ -198,3 +198,65 @@ def test_emotion_is_part_of_the_analysis(identifier, monkeypatch):
     assert analysis.analyze(sentence(), identifier).emotion == "-"     # nothing to compare with yet
     identifier.calm = np.zeros(1)
     assert analysis.analyze(sentence(), identifier).emotion == "Happy"
+
+
+# --- ESP32 ------------------------------------------------------------------
+
+def packet(number, sound):
+    data = (sound * 32767).astype("<i2")
+    checksum = int(data.astype(int).sum()) & 0xFFFF
+    return b"VOX1" + bytes([number % 256]) + checksum.to_bytes(2, "little") + data.tobytes()
+
+
+def test_esp32_packets_survive_noise_on_the_cable():
+    sound = voice(200, 1.6)[:100 * 256]
+    packets = [packet(i + 200, sound[i * 256:(i + 1) * 256]) for i in range(100)]
+    packets[10] = packets[10][:300] + b"\x00\x55" + packets[10][302:]      # damaged
+    del packets[50]                                                        # lost
+    stream = b"boot text VOX" + b"".join(packets)
+    reader = esp32.PacketReader()
+    heard = np.concatenate([reader.feed(stream[i:i + 97]) for i in range(0, len(stream), 97)])
+    assert len(heard) == len(sound) and reader.lost == 2                    # the timing stays right
+    kept = np.r_[0:10 * 256, 11 * 256:50 * 256, 51 * 256:len(sound)]
+    assert np.allclose(heard[kept], sound[kept], atol=1e-4)
+
+
+@pytest.mark.parametrize("sound, good", [
+    (np.zeros(5 * SR), False), (np.full(5 * SR, 0.3), False), (RNG.normal(0, 0.0005, 5 * SR), False),
+    (np.sign(RNG.normal(size=5 * SR)), False), (sentence(), True)])
+def test_esp32_check_recognises_bad_wires(sound, good):
+    assert esp32.judge_sound(np.asarray(sound, np.float32))[0] is good
+
+
+def test_pulled_cable_is_reported():
+    class Cable:
+        in_waiting = 0
+
+        def read(self, _):
+            raise OSError("gone")
+    microphone = esp32.Esp32Microphone()
+    microphone.link, microphone.reader, microphone.running = Cable(), esp32.PacketReader(), True
+    microphone.last_sound = float("inf")
+    microphone._read()
+    with pytest.raises(RuntimeError, match="USB cable"):
+        microphone.take()
+
+
+def test_esp32_recordings_get_their_own_calm_voice(folders, monkeypatch):
+    monkeypatch.setattr(speakers.emotion, "ready", lambda: True)
+    monkeypatch.setattr(speakers, "voiceprint", lambda sound: np.array([1.0, 0.0], np.float32))
+    values = iter(range(1, 9))
+    monkeypatch.setattr(speakers, "calm_description", lambda sound: np.array([next(values)], np.float32))
+    who = speakers.Identifier()
+    for device in ["laptop"] * 4 + ["esp32"] * 4:
+        speakers.add_recording("Prity", sentence(), device)
+        who.refresh()
+    assert who.calm_on("esp32")[0] == 6.5 and who.calm_on("laptop")[0] == 4.5
+
+
+def test_picture_shows_the_right_frequency():
+    tone = np.sin(2 * np.pi * 1000 * np.arange(2 * SR) / SR).astype(np.float32)
+    row = spectrum.picture(tone)[40].argmax()
+    assert spectrum._CENTRES[row] == pytest.approx(1000, rel=0.05)
+    live = spectrum.LivePicture()
+    assert sum(len(live.add(tone[i:i + 1000])) for i in range(0, len(tone), 1000)) >= 95

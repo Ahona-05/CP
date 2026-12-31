@@ -2,6 +2,8 @@
 cd /d "%~dp0"
 title Speaker Identification
 if not exist .venv\Scripts\python.exe goto nosetup
+.venv\Scripts\python.exe -c "import serial" 2>nul
+if errorlevel 1 .venv\Scripts\python.exe -m pip install pyserial
 echo Starting... please wait. Keep this window open.
 .venv\Scripts\python.exe app.py
 if errorlevel 1 goto failed

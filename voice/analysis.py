@@ -27,6 +27,7 @@ class Result:
     speech_seconds: float = 0.0
     snr: float = 0.0
     seconds_taken: float = 0.0
+    start: float = 0.0                # when this sound began, seconds after listening started
     audio: np.ndarray = None
     mask: np.ndarray = None
     f0: np.ndarray = None
@@ -47,7 +48,7 @@ def gender_from_pitch(median_f0):
     return f"{name} (borderline)" if abs(median_f0 - GENDER_BOUNDARY) < 10 else name
 
 
-def analyze(audio, identifier):
+def analyze(audio, identifier, device="laptop"):
     start = time.perf_counter()
     audio = au.normalize(audio)
     f0, mask, snr = pitch_line(audio)
@@ -65,9 +66,9 @@ def analyze(audio, identifier):
             result.score = max(result.scores.values())
         else:
             result.speaker, result.status = "Unknown", "unknown"
-        if identifier.calm is not None:       # emotion needs normal speech to compare with
-            result.emotion, result.emotion_scores = emotion.classify(
-                emotion.describe(speech), identifier.calm)
+        calm = identifier.calm_on(device)
+        if calm is not None:                  # emotion needs normal speech to compare with
+            result.emotion, result.emotion_scores = emotion.classify(emotion.describe(speech), calm)
     result.seconds_taken = time.perf_counter() - start
     return result
 
@@ -83,8 +84,10 @@ class LiveListener:
     PIECE = 3200       # 0.2 s
     LONGEST = 8.0      # only the most recent seconds are analysed
 
-    def __init__(self, identifier):
+    def __init__(self, identifier, device="laptop"):
         self.identifier = identifier
+        self.device = device
+        self.heard = 0                                 # samples looked at so far
         self.arrived = np.zeros(0, dtype=np.float32)   # not looked at yet
         self.waiting = np.zeros(0, dtype=np.float32)
         self.since_answer = 0.0
@@ -102,6 +105,7 @@ class LiveListener:
 
     def _step(self, new_audio, up_to_date):
         self.since_answer += len(new_audio) / SAMPLE_RATE
+        self.heard += len(new_audio)
         self.waiting = np.concatenate([self.waiting, new_audio])[-int(self.LONGEST * SAMPLE_RATE):]
         if len(self.waiting) < SAMPLE_RATE:
             return None
@@ -114,15 +118,17 @@ class LiveListener:
         silence = (len(mask) - 1 - np.flatnonzero(mask)[-1]) * HOP / SAMPLE_RATE
         if silence >= self.PAUSE:
             enough = speech >= MIN_SPEECH_SECONDS
+            answer = self._answer(clean, True) if enough else None
             self._restart(keep=0.3)
-            return self._answer(clean, True) if enough else None
+            return answer
         if up_to_date and speech >= MIN_SPEECH_SECONDS and self.since_answer >= self.UPDATE:
             self.since_answer = 0.0
             return self._answer(clean, False)
         return None
 
     def _answer(self, audio, finished):
-        result = analyze(audio, self.identifier)
+        result = analyze(audio, self.identifier, self.device)
+        result.start = (self.heard - len(audio)) / SAMPLE_RATE
         return None if result.status == "silent" else (result, finished)
 
     def _restart(self, keep):

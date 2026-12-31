@@ -4,6 +4,7 @@ Each registered recording is tested against profiles built WITHOUT it.
 "Unknown" is tested with data/unknown_speakers; and also by removing a person
 completely and checking that the system does not call them someone else.
 """
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -75,10 +76,17 @@ def run(progress=None):
     write_threshold(threshold)
     RESULTS_DIR.mkdir(exist_ok=True)
     names = sorted({t.truth for t in known})
-    _confusion_chart(known, outside or removed, names, threshold)
+    table = _confusion_chart(known, outside or removed, names, threshold)
     weak = [t for t in known if t.scores[t.truth] < WEAK_SCORE]
     text = _report(known, removed, outside, names, threshold, weak)
     (RESULTS_DIR / "speaker_results.txt").write_text(text, encoding="utf-8")
+    right, removed_named = rates(known, removed, threshold)
+    data = {"people": names, "recordings": len(known), "threshold": threshold, "right": right,
+            "closest": float(np.mean([t.best == t.truth for t in known])),
+            "removed_named": removed_named, "strangers": len(outside),
+            "strangers_named": rates(known, outside, threshold)[1] if outside else None,
+            "weak": [[t.truth, t.path.name, t.scores[t.truth]] for t in weak], "table": table.tolist()}
+    (RESULTS_DIR / "speaker_results.json").write_text(json.dumps(data), encoding="utf-8")
     return text, weak
 
 
@@ -137,3 +145,4 @@ def _confusion_chart(known, unknown, names, threshold):
     axes.set_ylabel("Who was really speaking")
     axes.set_title("Confusion matrix (number of recordings)")
     figure.savefig(RESULTS_DIR / "confusion_matrix.png")
+    return table

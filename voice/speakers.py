@@ -45,7 +45,7 @@ def display_name(name):
     return name.title() if name.islower() else name
 
 
-def add_recording(name, audio):
+def add_recording(name, audio, device="laptop"):
     """Save one checked recording for a person (new or existing)."""
     name = " ".join(name.split())
     if not name:
@@ -61,7 +61,8 @@ def add_recording(name, audio):
         index[person] = {"name": name}
         SPEAKERS_DIR.mkdir(parents=True, exist_ok=True)
         INDEX_FILE.write_text(json.dumps(index, indent=4, ensure_ascii=False), encoding="utf-8")
-    path = SPEAKERS_DIR / person / f"sample_{datetime.now():%Y%m%d_%H%M%S_%f}.wav"
+    ending = "" if device == "laptop" else f"_{device}"
+    path = SPEAKERS_DIR / person / f"sample_{datetime.now():%Y%m%d_%H%M%S_%f}{ending}.wav"
     au.save(path, audio)
     return path
 
@@ -202,10 +203,14 @@ class Identifier:
     def __init__(self):
         self.profiles = {}
         self.threshold = DEFAULT_THRESHOLD
-        self.calm = None           # how normal speech sounds on this microphone
+        self.calm = None           # how normal speech sounds here
+        self.calm_esp32 = None     # the same through the ESP32 microphone, which sounds different
+
+    def calm_on(self, device):
+        return self.calm_esp32 if device == "esp32" and self.calm_esp32 is not None else self.calm
 
     def refresh(self, progress=None):
-        profiles, calm = {}, []
+        profiles, calm, calm_esp32 = {}, [], []
         people = list_people()
         files = [p for _, _, paths in people for p in paths]
         known = voiceprints_of(files, progress)
@@ -217,7 +222,9 @@ class Identifier:
             sounds = [spoken[p] for p in paths if p in spoken]
             if sounds:
                 calm.append(np.mean(sounds, axis=0))
+            calm_esp32 += [spoken[p] for p in paths if p in spoken and p.stem.endswith("_esp32")]
         self.profiles = profiles
         self.calm = np.mean(calm, axis=0) if calm else None
+        self.calm_esp32 = np.mean(calm_esp32, axis=0) if len(calm_esp32) >= 4 else None
         self.threshold = read_threshold()
         return len(profiles)

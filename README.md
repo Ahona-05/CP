@@ -14,18 +14,36 @@ voice, and an estimated **gender**.
 A new computer needs Python 3.12. The first start needs internet to download the
 emotion model (378 MB) and, if it is missing, the voice model (83 MB).
 
-## The five pages
+The app opens in its own Edge or Chrome window. It runs only on this computer.
+
+## The pages
 
 | Page | What it does |
 |---|---|
-| Identify | Live answer while people talk, or from a sound file |
-| Register | Record or import voices of registered people, and of strangers for testing |
+| Live | Live answer while people talk, or from a sound file |
+| People | Record or import voices of registered people, and of strangers for testing |
 | Pitch | Pitch line of a recording; add noise and compare ACF with our hybrid |
 | Results | Tests the system, chooses the threshold, finds weak recordings |
 | History | Every answer, stored in SQLite; can be saved for Excel |
+| ESP32 | Wiring picture and connection check |
 
 Voices saved as "Stranger" go to `data/unknown_speakers/`. The app never learns
 them; the Results page uses them to test "Unknown".
+
+## ESP32 microphone
+
+The ESP32 sends the sound of an INMP441 microphone through the USB cable; the
+laptop does the recognition. The light on the board turns on for a registered person.
+
+| INMP441 | VDD | GND | L/R | SD | WS | SCK |
+|---|---|---|---|---|---|---|
+| ESP32 | 3V3 | GND | GND | GPIO 33 | GPIO 25 | GPIO 26 |
+
+1. Arduino IDE > File > Preferences > Additional boards manager URLs:
+   `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+2. Boards Manager: install **esp32** by Espressif Systems (tested: compiles with 3.3.13 and 4.0.0).
+3. Open `esp32_microphone/esp32_microphone.ino`, choose the board **ESP32 Dev Module** and the port, press Upload.
+4. In the app open the ESP32 page and press **Check the ESP32**.
 
 ## How it works
 
@@ -43,7 +61,11 @@ microphone -> speech detection (STE + ZCR) -> pitch: APS + CAMDF
 
 | File | Content |
 |---|---|
-| `app.py` | the window |
+| `app.py` | the program behind the window |
+| `ui/` | the pages (HTML, CSS, JavaScript) |
+| `esp32_microphone/` | the program for the ESP32 |
+| `voice/esp32.py` | receives and checks the sound of the ESP32 |
+| `voice/spectrum.py` | the live picture of the sound |
 | `voice/preprocess.py` | speech detection, adaptive Wiener filter |
 | `voice/pitch.py` | ACF, AMDF, CAMDF, APS and the hybrid method |
 | `voice/encoder.py` | the ECAPA-TDNN voice model |
@@ -77,7 +99,7 @@ tested person was new to the classifier.
   male voice can be wrong.
 - Emotion was learnt from acted speech. Real feelings are weaker, so expect more
   mistakes in normal use. The registered recordings must be in a calm voice.
-- Fake voice detection and the ESP32 are not built yet.
+- Fake voice detection is not built yet.
 - Our APS follows the published idea (accumulated power spectrum of sub-frames);
   the exact formula should be confirmed with the authors of the paper.
 

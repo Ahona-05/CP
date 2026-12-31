@@ -31,20 +31,27 @@ def normalize(audio, peak=0.9):
     return audio if top < 1e-6 else (audio * (peak / top)).astype(np.float32)
 
 
-def load(path):
+def load(source, name=None):
+    """source: a path, or an open file together with its name."""
+    name = name or Path(source).name
     try:
-        audio, sample_rate = sf.read(str(path), dtype="float32", always_2d=True)
+        audio, sample_rate = sf.read(source if hasattr(source, "read") else str(source),
+                                     dtype="float32", always_2d=True)
     except Exception as exc:
-        raise ValueError(f"Could not read this audio file: {Path(path).name}") from exc
+        raise ValueError(f"Could not read this audio file: {name}") from exc
     if audio.size == 0:
-        raise ValueError(f"This audio file is empty: {Path(path).name}")
+        raise ValueError(f"This audio file is empty: {name}")
     return to_standard(audio, sample_rate)
+
+
+def write(file, audio):
+    sf.write(file, np.clip(audio, -1.0, 1.0), SAMPLE_RATE, subtype="PCM_16", format="WAV")
 
 
 def save(path, audio):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    sf.write(str(path), np.clip(audio, -1.0, 1.0), SAMPLE_RATE, subtype="PCM_16")
+    write(str(path), audio)
 
 
 def add_noise(audio, noise, snr_db):

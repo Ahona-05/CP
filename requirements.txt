@@ -1,8 +1,7 @@
-customtkinter>=5.2
 huggingface_hub
 matplotlib>=3.8
 numpy
-pillow
+pyserial>=3.5
 pytest
 scipy
 sounddevice

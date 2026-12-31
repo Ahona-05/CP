@@ -8,6 +8,7 @@ line, so the correct F0 of every frame is known. Noise is then added.
 
 Error = share of voiced frames whose pitch is more than 10% wrong.
 """
+import json
 import sys
 import warnings
 from collections import defaultdict
@@ -111,6 +112,9 @@ def write_table(error, files, frames):
     RESULTS_DIR.mkdir(exist_ok=True)
     (RESULTS_DIR / "pitch_results.txt").write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))
+    (RESULTS_DIR / "pitch_results.json").write_text(json.dumps({
+        "levels": ["none" if snr is None else f"{kind} {snr} dB" for kind, snr in LEVELS],
+        "wrong": {m.split()[0]: [round(float(error[k, m]), 1) for k in LEVELS] for m in METHODS}}), encoding="utf-8")
 
 
 def draw_chart(error):
